@@ -1,0 +1,41 @@
+[workspace]
+name = "medex-robotwin-tactile"
+channels = ["conda-forge", "nvidia"]
+platforms = ["linux-64"]
+
+[activation.env]
+PYTHONNOUSERSITE = "1"
+
+[dependencies]
+python = "3.10.*"
+pip = "*"
+setuptools = "69.5.1.*"
+wheel = "*"
+ffmpeg = { version = "6.1.*", build = "gpl_*" }
+cuda-compiler = "12.4.*"
+cuda-cudart-dev = "12.4.*"
+cuda-libraries-dev = "12.4.*"
+gxx_linux-64 = "12.*"
+ninja = "*"
+
+[pypi-dependencies]
+torch = { version = "==2.4.1+cu121", index = "https://download.pytorch.org/whl/cu121" }
+numpy = "==1.26.4"
+sapien = "==3.0.0b1"
+mplib = "==0.2.1"
+toppra = "==0.6.3"
+gymnasium = "==0.29.1"
+transforms3d = "==0.4.2"
+opencv-python = "==4.11.0.86"
+open3d = "==0.18.0"
+trimesh = "==4.4.3"
+imageio = "==2.34.2"
+h5py = "==3.16.0"
+pyyaml = "==6.0.3"
+pyglet = "==1.5.31"
+warp-lang = "==0.10.1"
+packaging = "*"
+
+[tasks]
+# CuRobo imports torch during its build, so build it inside the installed Pixi environment.
+install-curobo = "bash -c 'CUDA_HOME=\"$CONDA_PREFIX\" MAX_JOBS=\"${MAX_JOBS:-4}\" python -m pip install --no-build-isolation git+https://github.com/NVlabs/curobo.git@d64c4b005459db10c5dd867d8b30a87d5bda9bdb'"

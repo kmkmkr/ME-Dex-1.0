@@ -8,16 +8,68 @@ To create the Clean50 training set, replay the original Clean50 task episodes
 with the same task, instruction, and seed, enable the collector in RoboTwin,
 and save the tactile payload together with the RGB and qpos streams.
 
-## Integration
+## Collect one Clean50 demonstration
 
-Copy `tactile_force_field.py` to the RoboTwin environment at
-`envs/utils/tactile_force_field.py`. The RoboTwin base task must construct the
-collector when `tactile_force_field: true`, call `record_physics_step()` once
-per simulator step, and flush the completed frame payload when an episode frame
-is written. The existing RoboTwin data writer can keep its normal RGB/qpos
-fields; the collector adds the `tactile_force_field` group.
+Initialize the pinned RoboTwin submodule from the ME-Dex checkout.
 
-Use the following configuration for the Clean50 replay:
+```bash
+git submodule update --init --recursive
+```
+
+Use a GPU for CuRobo planning and SAPIEN rendering. Point `--assets-dir` at the
+prepared RoboTwin assets directory containing `embodiments`,
+`background_texture`, and `objects`. See the
+[RoboTwin setup instructions](https://robotwin-platform.github.io/doc/usage/robotwin-install.html).
+
+Keep the Pixi environment and caches on the data volume. The example specifies
+the H100 CUDA architecture.
+
+```bash
+DATA_ROOT=/lustre/data/ME-DEX
+RUNTIME_DIR="$DATA_ROOT/robotwin-dev"
+MANIFEST=training/robotwin_tactile/pixi.toml
+mkdir -p "$RUNTIME_DIR/tmp"
+export TMPDIR="$RUNTIME_DIR/tmp"
+export XDG_CACHE_HOME="$RUNTIME_DIR/cache/xdg"
+export PIP_CACHE_DIR="$RUNTIME_DIR/cache/pip"
+export PYTHONPYCACHEPREFIX="$RUNTIME_DIR/cache/python"
+export TORCH_CUDA_ARCH_LIST=9.0
+pixi config set --local --manifest-path "$MANIFEST" detached-environments "$RUNTIME_DIR/environments"
+pixi config set --local --manifest-path "$MANIFEST" cache.root "$RUNTIME_DIR/cache"
+pixi install --manifest-path "$MANIFEST"
+pixi run --manifest-path "$MANIFEST" install-curobo
+```
+
+Use a new output directory for each run. The episode index selects the seed
+and instruction from the existing Clean50 download.
+
+```bash
+ASSETS_DIR=/lustre/data/robotwin/simulator/RoboTwin/assets
+PYTHONPATH="$PWD" pixi run --manifest-path "$MANIFEST" \
+  python -m training.robotwin_tactile.collect \
+  --task adjust_bottle --episode 0 \
+  --dataset-root "$DATA_ROOT" --assets-dir "$ASSETS_DIR" \
+  --output-dir "$DATA_ROOT/verification/adjust_bottle-episode0"
+```
+
+The command plans a fresh expert trajectory for the selected seed, replays it
+with tactile recording, and writes `data/episode0.hdf5`, `instructions/episode0.json`, the tactile
+metadata, and a head-camera video. It checks that RGB, qpos, and tactile have
+the same frame count, the sensor mask matches Clean50, and each measured time
+interval matches the recorded physics steps. `collection.json` records the
+seed and counts, including the number of frames with nonzero force.
+
+Each saved frame contains `force_canonical` with shape `[4, 3, 10, 14]` and
+channels `[normal, shear_u, shear_v]` in Newtons. Collection flushes after
+each saved observation to follow RoboTwin's RGB/qpos capture schedule.
+Intervals can vary at trajectory boundaries.
+
+## Native tactile frames for policy rollouts
+
+To get force observations at a fixed cadence, call `record_physics_step()`
+after every simulator step and read `get_completed_frames()` at each
+observation. The collector settings below give a 60 ms frame at the 4 ms
+physics timestep, using the Clean50 sensor geometry.
 
 ```yaml
 collect_data: true
@@ -37,11 +89,4 @@ tactile_force_field_config:
   completed_frame_queue_size: 64
 ```
 
-Each saved frame contains `force_canonical` with shape `[4, 3, 10, 14]` and
-channels `[normal, shear_u, shear_v]` in Newtons. The collector also records
-the support mask and frame interval. The training loader consumes the two
-observed frames and sixteen future frames from these fields; normalization is
-applied by the model's tactile encoder at load time.
-
-The original RGB/qpos data and the tactile fields should be released together
-as one dataset so that frame indices and timestamps remain aligned.
+The native API returns only completed frames at or before the observation time.
