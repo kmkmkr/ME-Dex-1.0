@@ -38,7 +38,12 @@ pixi config set --local --manifest-path "$MANIFEST" detached-environments "$RUNT
 pixi config set --local --manifest-path "$MANIFEST" cache.root "$RUNTIME_DIR/cache"
 pixi install --manifest-path "$MANIFEST"
 pixi run --manifest-path "$MANIFEST" install-curobo
+pixi run --manifest-path "$MANIFEST" configure-curobo-h100
 ```
+
+The H100 configuration switches CuRobo's fused optimizer kernels to their
+PyTorch implementations to avoid an illegal CUDA instruction during planning
+warmup. Run the configuration task again after reinstalling CuRobo.
 
 Use a new output directory for each run. The episode index selects the seed
 and instruction from the existing Clean50 download.

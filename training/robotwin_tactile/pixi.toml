@@ -39,3 +39,7 @@ packaging = "*"
 [tasks]
 # CuRobo imports torch during its build, so build it inside the installed Pixi environment.
 install-curobo = "bash -c 'CUDA_HOME=\"$CONDA_PREFIX\" MAX_JOBS=\"${MAX_JOBS:-4}\" python -m pip install --no-build-isolation git+https://github.com/NVlabs/curobo.git@d64c4b005459db10c5dd867d8b30a87d5bda9bdb'"
+
+[tasks.configure-curobo-h100]
+cmd = "python configure_curobo_h100.py"
+cwd = "."
